@@ -26,7 +26,7 @@ struct philosopherArgs
 {
     int id;
     char name[32];
-}
+};
 
 struct philosopher
 {
