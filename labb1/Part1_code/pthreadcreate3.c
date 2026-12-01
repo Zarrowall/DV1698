@@ -17,7 +17,7 @@ void *child(void *params)
 	args->squaredId = (args->id * args->id);
 	unsigned int squaredId = args->squaredId;
 	printf("Greetings from child #%u of %u | squaredId is : %u\n", childID, numThreads, squaredId);
-	return NULL;
+	return NULL; // Terminate thread
 }
 
 int main(int argc, char **argv)
@@ -43,10 +43,15 @@ int main(int argc, char **argv)
 	printf("I am the parent (main) thread.\n");
 	for (unsigned int id = 0; id < numThreads; id++)
 	{
-		pthread_join(children[id], NULL);
+		pthread_join(children[id], NULL); // Join with terminated thread
+	}
+
+	for (unsigned int id = 0; id < numThreads; id++)
+	{
 		printf("main | child %u squared id = %u\n", id, args[id].squaredId);
 	}
-	free(args);		// deallocate args vector
+
+	free(args);		// deallocate args vector -- moved from child
 	free(children); // deallocate array
 	return 0;
 }
