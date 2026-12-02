@@ -5,7 +5,7 @@
 #include <unistd.h>
 
 #define N 5
-#define ITER 3
+#define ITER 5
 
 pthread_mutex_t chopstick[N];
 
@@ -15,52 +15,88 @@ static const char *NAME[N] = {
 static void sleep_rand(int low, int high)
 {
     int s = low + rand() % (high - low + 1);
-    printf("[sleeping %ds]\n", s);
+    printf("[thinking %ds]\n", s);
     fflush(stdout);
     sleep(s);
 }
 
-static void take_chopstick(int id)
+static void take_left_chopstick(int philId, int id)
 {
-    int left = id;
-    int right = (id - 1 + N) % N;
-    pthread_mutex_lock(&chopstick[left]);
-    printf("%s picked up left chopstick %d\n", NAME[id], left);
-    fflush(stdout);
+    // int left = id;
+    // int right = (id - 1 + N) % N;
 
-    pthread_mutex_lock(&chopstick[right]);
-    printf("%s picked up right chopstick %d\n", NAME[id], right);
+    // if (pthread_mutex_lock(&chopstick[left]) == 0)
+    // {
+    //     printf("%s picked up left chopstick %d\n", NAME[id], left);
+    //     fflush(stdout);
+    // }
+
+    // if (pthread_mutex_lock(&chopstick[right]) == 0)
+    // {
+    //     printf("%s picked up right chopstick %d\n", NAME[id], right);
+    //     fflush(stdout);
+    // }
+
+    pthread_mutex_lock(&chopstick[id]);
+    printf("%s picked up left chopstick %d\n", NAME[philId], id);
     fflush(stdout);
 }
 
-static void put_down_chopstick(int id)
+static void take_right_chopstick(int philId, int id)
 {
-    int left = id;
-    int right = (id - 1 + N) % N;
+    // int left = id;
+    // int right = (id - 1 + N) % N;
 
-    pthread_mutex_unlock(&chopstick[left]);
-    printf("%s put down left chopstick %d\n", NAME[id], left);
+    // if (pthread_mutex_lock(&chopstick[left]) == 0)
+    // {
+    //     printf("%s picked up left chopstick %d\n", NAME[id], left);
+    //     fflush(stdout);
+    // }
 
-    pthread_mutex_unlock(&chopstick[right]);
-    printf("%s put down right chopstick %d\n", NAME[id], right);
+    // if (pthread_mutex_lock(&chopstick[right]) == 0)
+    // {
+    //     printf("%s picked up right chopstick %d\n", NAME[id], right);
+    //     fflush(stdout);
+    // }
+
+    pthread_mutex_lock(&chopstick[id]);
+    printf("%s picked up right chopstick %d\n", NAME[philId], id);
+    fflush(stdout);
+}
+
+static void put_down_chopstick(int philId, int left, int right)
+{
+    if (pthread_mutex_unlock(&chopstick[left]) == 0)
+    {
+        printf("%s put down left chopstick %d\n", NAME[philId], left);
+    }
+
+    if (pthread_mutex_unlock(&chopstick[right]) == 0)
+    {
+        printf("%s put down right chopstick %d\n", NAME[philId], right);
+    }
 }
 
 static void *philosopher(void *arg)
 {
     int id = *(int *)arg;
+    int left = id;
+    int right = (id - 1 + N) % N;
 
     for (int i = 0; i < ITER; i++)
     {
         printf("%s is thinking\n", NAME[id]);
-        sleep_rand(1, 3);
+        sleep_rand(1, 5);
 
         printf("%s is hungry\n", NAME[id]);
-        take_chopstick(id);
+        take_left_chopstick(id, left);
+        sleep_rand(2, 8);
+        take_right_chopstick(id, right);
 
         printf("%s is eating\n", NAME[id]);
-        sleep_rand(1, 3);
+        sleep_rand(5, 10);
 
-        put_down_chopstick(id);
+        put_down_chopstick(id, left, right);
     }
     return NULL;
 }
