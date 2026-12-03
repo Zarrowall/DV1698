@@ -10,7 +10,7 @@
 pthread_mutex_t chopstick[N];
 
 static const char *NAME[N] = {
-    "Aristotle", "Plato", "Socrates", "Hypatia", "Han Fei-zi"};
+    "Tanenbaum", "Bos", "Lamport", "Stallings", "Silberschatz"};
 
 static void sleep_rand(int low, int high)
 {

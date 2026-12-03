@@ -22,20 +22,6 @@ static void sleep_rand(int low, int high)
 
 static void take_left_chopstick(int philId, int id)
 {
-    // int left = id;
-    // int right = (id - 1 + N) % N;
-
-    // if (pthread_mutex_lock(&chopstick[left]) == 0)
-    // {
-    //     printf("%s picked up left chopstick %d\n", NAME[id], left);
-    //     fflush(stdout);
-    // }
-
-    // if (pthread_mutex_lock(&chopstick[right]) == 0)
-    // {
-    //     printf("%s picked up right chopstick %d\n", NAME[id], right);
-    //     fflush(stdout);
-    // }
 
     pthread_mutex_lock(&chopstick[id]);
     printf("%s picked up left chopstick %d\n", NAME[philId], id);
@@ -44,21 +30,7 @@ static void take_left_chopstick(int philId, int id)
 
 static void take_right_chopstick(int philId, int id)
 {
-    // int left = id;
-    // int right = (id - 1 + N) % N;
-
-    // if (pthread_mutex_lock(&chopstick[left]) == 0)
-    // {
-    //     printf("%s picked up left chopstick %d\n", NAME[id], left);
-    //     fflush(stdout);
-    // }
-
-    // if (pthread_mutex_lock(&chopstick[right]) == 0)
-    // {
-    //     printf("%s picked up right chopstick %d\n", NAME[id], right);
-    //     fflush(stdout);
-    // }
-
+    
     pthread_mutex_lock(&chopstick[id]);
     printf("%s picked up right chopstick %d\n", NAME[philId], id);
     fflush(stdout);

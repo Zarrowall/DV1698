@@ -19,13 +19,14 @@ init_matrix(void)
     int i, j;
 
     for (i = 0; i < SIZE; i++)
-        for (j = 0; j < SIZE; j++) {
-	        /* Simple initialization, which enables us to easy check
-	         * the correct answer. Each element in c will have the same
-	         * value as SIZE after the matmul operation.
-	         */
-	        a[i][j] = 1.0;
-	        b[i][j] = 1.0;
+        for (j = 0; j < SIZE; j++)
+        {
+            /* Simple initialization, which enables us to easy check
+             * the correct answer. Each element in c will have the same
+             * value as SIZE after the matmul operation.
+             */
+            a[i][j] = 1.0;
+            b[i][j] = 1.0;
         }
 }
 
@@ -34,8 +35,10 @@ matmul_seq()
 {
     int i, j, k;
 
-    for (i = 0; i < SIZE; i++) {
-        for (j = 0; j < SIZE; j++) {
+    for (i = 0; i < SIZE; i++)
+    {
+        for (j = 0; j < SIZE; j++)
+        {
             c[i][j] = 0.0;
             for (k = 0; k < SIZE; k++)
                 c[i][j] = c[i][j] + a[i][k] * b[k][j];
@@ -48,17 +51,17 @@ print_matrix(void)
 {
     int i, j;
 
-    for (i = 0; i < SIZE; i++) {
+    for (i = 0; i < SIZE; i++)
+    {
         for (j = 0; j < SIZE; j++)
-	        printf(" %7.2f", c[i][j]);
-	    printf("\n");
+            printf(" %7.2f", c[i][j]);
+        printf("\n");
     }
 }
 
-int
-main(int argc, char **argv)
+int main(int argc, char **argv)
 {
     init_matrix();
     matmul_seq();
-    //print_matrix();
+    // print_matrix();
 }
