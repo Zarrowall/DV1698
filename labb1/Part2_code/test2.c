@@ -4,7 +4,7 @@
 /* test2.c */
 
 #define SIZE (16 * 1024)
-#define ITERATIONS 10
+#define ITERATIONS 5
 
 int main(int argc, char **argv)
 {
@@ -24,6 +24,7 @@ int main(int argc, char **argv)
     for (iteration = 0; iteration < ITERATIONS; iteration++)
     {
         printf("test2, iteration: %d\n", iteration);
+        fflush(stdout);
         f = fopen("/tmp/file1.txt", "w");
         fwrite(start->x, sizeof(start->x[0][0]), SIZE * SIZE, f);
         fclose(f);
