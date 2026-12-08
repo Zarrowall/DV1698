@@ -23,32 +23,11 @@ int main(int argc, char *argv[])
 
     int *page_in_mem = malloc(numPages * sizeof(int));
     int pageFaultsCount = 0;
-    int old_frame = 0;
-    unsigned int address;
+    int start = 0;
 
+    // Initialize all to -1
     for (int frame = 0; frame < numPages; frame++)
         page_in_mem[frame] = -1;
-
-    // while (fscanf(file, "%u", &address) == 1)
-    // {
-    //     int referenced_page = address / pageSize;
-    //     int page_is_present = 0;
-
-    //     for (int frame = 0; frame < numPages; frame++)
-    //     {
-    //         if (page_in_mem[frame] == referenced_page)
-    //         {
-    //             page_is_present = 1;
-    //             break;
-    //         }
-    //     }
-    //     if (!page_is_present)
-    //     {
-    //         page_in_mem[old_frame] = referenced_page;
-    //         old_frame = (old_frame + 1) % numPages;
-    //         pageFaultsCount++;
-    //     }
-    // }
 
     // Read every line from file
     while (fgets(line, 20, file))
@@ -66,12 +45,14 @@ int main(int argc, char *argv[])
         }
         if (!page_is_present)
         {
-            page_in_mem[old_frame] = referenced_page;
-            old_frame = (old_frame + 1) % numPages;
+            page_in_mem[start] = referenced_page;
+            start = (start + 1) % numPages;
             pageFaultsCount++;
         }
     }
     printf("Result | %d page faults\n", pageFaultsCount);
+    fclose(file);
+    free(page_in_mem);
 
     return 0;
 }
