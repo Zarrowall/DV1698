@@ -35,12 +35,15 @@ int main(int argc, char *argv[])
             referencedPages = realloc(referencedPages, traceCapacity * sizeof(int));
         }
 
-        referencedPages[ref_count++] = atoi(line) / pageSize;
+        int page = atoi(line) / pageSize;
 
-        if (referencedPages[ref_count] > biggestPage)
+        referencedPages[ref_count] = page;
+
+        if (page > biggestPage)
         {
-            biggestPage = referencedPages[ref_count];
+            biggestPage = page;
         }
+        ref_count++;
     }
     fclose(file);
 
@@ -64,7 +67,7 @@ int main(int argc, char *argv[])
     for (int i = 0; i < numOfPages; i++)
     {
         pages_in_memory[i] = -1;
-        next_use[i] = 0;
+        next_use[i] = ref_count;
     }
 
     int page_fault = 0;
@@ -102,14 +105,13 @@ int main(int argc, char *argv[])
                 {
                     page_to_switch = i;
                 }
-                pages_in_memory[page_to_switch] = page;
-                next_use[page_to_switch] = nextOccurenceIndex[i];
             }
+            pages_in_memory[page_to_switch] = page;
+            next_use[page_to_switch] = nextOccurenceIndex[i];
         }
     }
 
     printf("Result | %d page faults\n", page_fault);
-    fclose(file);
     free(referencedPages);
     free(nextOccurenceIndex);
     free(lastSeenIndex);
