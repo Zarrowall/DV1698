@@ -118,4 +118,6 @@ int main(int argc, char **argv)
         pthread_join(threads[i], NULL);
     }
     // print_matrix();
+
+    return 0;
 }
