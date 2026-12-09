@@ -51,26 +51,8 @@ int main(int argc, char *argv[])
     {
         time++;
         int referenced_page = atoi(line) / pageSize;
-
-        /*
-        for (int frame = 0; frame < numPages; frame++)
-        {
-            if (page_in_mem[frame] == referenced_page)
-            {
-                counter[frame] = time;
-                break;
-            }
-            else
-            {
-                pageFault++;
-                int lruIndex = findLRU(numPages, counter, page_in_mem);
-                page_in_mem[lruIndex] = referenced_page;
-                counter[lruIndex] = time;
-                break;
-            }
-        }
-        */
         int found = -1;
+
         for (int frame = 0; frame < numPages; frame++)
         {
             if (page_in_mem[frame] == referenced_page)
