@@ -1,0 +1,11 @@
+Programmet startas
+Första Fork kallas på barn 1 variablen och proccessen dupliceras. Förälder ooch barn delar ej stack och heap, 
+alla ändringar sker separat.
+Om returner av Fork är 0, så är vi inne i barn 1, annars fortsätter den
+Andra fork kallas och processen dupliceras ytterligare en gång bara på barn 2 variablen, om retur av denna fork är 0 är vi
+inne i barn 2
+
+Om barn 1 var och barn 2 var inte = 0, är vi i parent, och utför utskrifterna
+
+printar ut Parent id
+printar ut barn 1 id och barn 2 id

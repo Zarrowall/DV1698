@@ -45,7 +45,7 @@ int main(int argc, char **argv)
 {
     pthread_t *children;
     unsigned long id = 0;
-    unsigned long nThreads = 10;
+    unsigned long nThreads = 128;
     if (argc > 1)
         nThreads = atoi(argv[1]);
     children = malloc(nThreads * sizeof(pthread_t));

@@ -1,0 +1,3 @@
+Vi ändrade så att den första for-loopen skapar en tråd för varje körning, där varje tråd kör mat_thread
+Vi flyttade ut de 2 inre for-looparna till mat_thread så att de körs parallellt med varandra
+Programmet körs nu mycket snabbare

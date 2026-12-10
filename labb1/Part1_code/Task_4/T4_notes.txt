@@ -1,0 +1,3 @@
+Programmet Send skapar en msgq av en txt fil. Denna fil används både som nyckel för messages, och för att spara datan.
+kör en for-loop 50 ggr där den lägger in 50 random värden så att 0 < x < INT_MAX, avslutar med att skicka -1
+Recievern läser -1 och avslutar sin loop 

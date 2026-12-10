@@ -1,0 +1,3 @@
+I den första for-loopen under initialisering, skapar vi en thread för varje iteration
+Vi flyttade ut den inre for-loopen till thread funktionen så att initialiseringen körs parallellt
+Den körs lite långsammare, för det krävs mer att skapa threadsen än att bara initialisera matrix arrayen.

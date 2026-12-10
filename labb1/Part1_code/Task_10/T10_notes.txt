@@ -1,0 +1,12 @@
+Skapar en array, storlek 5, av mutex_locks (chopsticks), en array av namn med storlek 5 (Philosophers)
+en array av IDs av storlek 5
+och en array av threads med storlek 5
+
+vi initializerar alla chopstick mutex med en for-loop
+
+fyller in IDs arrayen med värde mellan 1-5
+och skapar threads med samma id som kör philosopher funktion
+
+Varje philosopher försöker plocka sin vänstra chopstick, sen högra, och sist äta
+Kommer resultera i deadlocks där philosopher inte lyckas plocka upp sin högra chopstick
+(Alla sitter och väntar på att kunna ta upp sin högra utan att släppa den vänstra)

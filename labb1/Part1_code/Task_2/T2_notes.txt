@@ -1,0 +1,4 @@
+Vi ändrade så att buf i shared memory kan ha 10 nummer istället för 1 genom att skapa en kö (FIFO)
+Varje gång producern stoppar in ett nummer i buffern väntar den mellan 0.1 och 0.5s
+Varje gång consumer tar ett nummer från buffern väntar den mellan 0.2 och 2s
+Finns risk att båda uppdaterar datan samtidigt, race condition

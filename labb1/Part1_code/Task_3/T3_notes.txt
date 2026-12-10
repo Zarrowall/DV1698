@@ -1,0 +1,6 @@
+Samma som från Task 2, där buffern är en kö med 10 platser
+Vi använder semaphores för att eliminera race coditions
+Sem 1 är producern semaphore, börjar på 10, varje gång den stoppar in ett tal i buffern minskas sem värde
+Om sem 1 = 0, måste vänta på att consumern tar ett tal från buf (sem wait)
+Sem 2 är consumerns semaphore, börjar på 0, måste vänta på att producern stoppar in tal i buffern och ökar dens sem värde 
+(sem post)

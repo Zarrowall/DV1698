@@ -1,0 +1,2 @@
+Programmet skapar en tråd, vid skapandet anger den vilken funktion tråden ska köra
+Funktionen körs i tråden, main-programmet väntar på att barnet ska köra klart med pthread_join

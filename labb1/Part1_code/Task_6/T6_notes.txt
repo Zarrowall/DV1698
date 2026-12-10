@@ -1,0 +1,9 @@
+Parent funktionen körs
+skapar X antal barn
+Barnen kör sin funktion där de allokerar en ID från inskickade argument
+Barnen printar sitt id och number of threads
+och deallokerar args
+återkommer till parent processen som senare printar ut att den är parent
+deallokerar varjer barn med pthread_join
+frigör children arrayen
+

@@ -1,0 +1,5 @@
+Samma princip som i 17 förutom att vi bytte algorithmen lite
+Vi skapar en ny array "counter" som en tidsstämpel för när sidan använts
+Vi skapar en "time" variabel, som inkrementas för varje rad som läses
+När en sida används, uppdatera tidsstämpeln i counter array för den sidan.
+När en sida ska bytas ut, hitta minsta värde i counter array (Least Recently Used)

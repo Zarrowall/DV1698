@@ -1,0 +1,6 @@
+Vi lägger till en ny variabel, squaredId, i struct som för nutid inte initializerad
+
+Mainprogrammet skapar så många trådar som angetts, i varje tråd körs child funktionen där
+vi initialiserar id, numThreads från args, och sist squaredId som är id * id, sen terminatas threaden
+
+I main programmet väntar vi tills alla barn körts klart, sen skriver vi ut squaredId från args arrayen

@@ -1,0 +1,3 @@
+Vi fixar deadlocks från task 10 genom att breaka hold and wait deadlock condition
+Philosopher tar upp sin vänstra, sen försöker plocka upp den högra med pthread_mutex_trylock
+Om philosopher ej lyckas få den högra, släpper den sin vänstra och sover 1-2 sek så att någon annan kan försöka ta upp

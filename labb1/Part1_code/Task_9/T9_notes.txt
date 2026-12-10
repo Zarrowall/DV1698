@@ -1,0 +1,3 @@
+Vi skapar en mutex lock, och sen i withdraw och deposit låser vi den, utför operationen och låser upp igen
+När en annan thread försöker låsa mutex som redan är låst, väntar den
+Detta eliminerar race conditions där threads modifierar samma värde samtidigt

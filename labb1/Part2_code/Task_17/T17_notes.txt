@@ -1,0 +1,5 @@
+Vi packar upp command-line argument (number of pages, pageSize och filnamn)
+Allokerar minne för hur många sidor som angetts med -1, sen läser varje rad med låtsas addresser från filename
+Vi räknar ut sidan, kollar om den finns i minnet, om ej, inkrementera pageFault, och byt ut mot den som är först i kön (FIFO)
+och flyttar fram start 1 steg modulärt med antal sidor
+Skriver ut nummer av pageFaults i terminal
