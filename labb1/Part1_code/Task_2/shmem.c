@@ -18,7 +18,6 @@ int main(int argc, char **argv)
 		int start;
 		int end;
 		int elements;
-		unsigned empty;
 	};
 	volatile struct shm_struct *shmp = NULL;
 	char *addr = NULL;
@@ -29,7 +28,6 @@ int main(int argc, char **argv)
 	/* allocate a chunk of shared memory */
 	shmid = shmget(IPC_PRIVATE, SHMSIZE, IPC_CREAT | SHM_R | SHM_W);
 	shmp = (struct shm_struct *)shmat(shmid, addr, 0);
-	shmp->empty = 0;
 	shmp->start = 0;
 	shmp->end = 0;
 	shmp->elements = 0;
@@ -51,7 +49,6 @@ int main(int argc, char **argv)
 			shmp->buffer[shmp->end] = var1;
 			shmp->end = (shmp->end + 1) % 10;
 			shmp->elements++;
-			shmp->empty = 1;
 			usleep(100000 + rand() % 400001); // 0,1-0,5s sleep timer
 		}
 		// Async like wait for the other process to finnish emptying the buffer followed by
@@ -72,7 +69,6 @@ int main(int argc, char **argv)
 			var2 = shmp->buffer[shmp->start];
 			shmp->start = (shmp->start + 1) % 10;
 			shmp->elements--;
-			shmp->empty = 0;
 			printf("Received %d\n", var2);
 			fflush(stdout);
 			usleep(200000 + rand() % 1800001); // 0,2-2s sleep timer
