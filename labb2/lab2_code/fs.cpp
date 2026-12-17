@@ -1,0 +1,163 @@
+#include <iostream>
+#include <cstring>
+#include "fs.h"
+
+FS::FS()
+{
+    std::cout << "FS::FS()... Creating file system\n";
+}
+
+FS::~FS()
+{
+}
+// -- TASK 1 HELPERS -- //
+void FS::loadFat()
+{
+    disk.read(FAT_BLOCK, reinterpret_cast<uint8_t *>(fat));
+}
+void FS::storeFat()
+{
+    disk.write(FAT_BLOCK, reinterpret_cast<uint8_t *>(fat));
+}
+
+int FS::findEntry(uint16_t dir_blk, const std::string &name)
+{
+    /*
+
+        Läs in katalog block av fil A i temp block
+        jämför med Fil B katalog block
+        do stuff
+        return true or false
+
+    */
+    uint8_t blk[BLOCK_SIZE];
+    disk.read(dir_blk, blk);
+    dir_entry *entries = reinterpret_cast<dir_entry *>(blk);
+
+    for (int i = 0; i < (BLOCK_SIZE / sizeof(dir_entry)); ++i)
+    {
+        if (entries[i].file_name == name && entries[i].file_name[0] != '\0')
+        {
+            return i;
+        }
+    }
+
+    return -1;
+}
+// formats the disk, i.e., creates an empty file system
+int FS::format()
+{
+    fat[ROOT_BLOCK] = FAT_EOF;
+    fat[FAT_BLOCK] = FAT_EOF;
+    for (int i = 2; i < BLOCK_SIZE / 2; i++)
+    {
+        fat[i] = FAT_FREE;
+    }
+    storeFat();
+
+    uint8_t blk[BLOCK_SIZE];
+    std::memset(blk, 0, BLOCK_SIZE);
+    disk.write(ROOT_BLOCK, blk);
+    return 0;
+}
+
+// create <filepath> creates a new file on the disk, the data content is
+// written on the following rows (ended with an empty row)
+int FS::create(std::string filepath)
+{
+    /*
+        Kolla om duplicate entry finns? -- Guard clause
+
+        Checka om namnet är större än 55 tecken och ändelse mer än 3 tecken
+
+        läs från commandline - ta shell inputs
+
+        Allocate blocks och skriv data -- formating av blocks
+
+        Bygg root och insert till root? -- bygg på root index
+    */
+    std::cout << "FS::create(" << filepath << ")\n";
+
+    if (findEntry(ROOT_BLOCK, filepath) >= 0)
+    {
+        return -1;
+    }
+
+    return 0;
+}
+
+// cat <filepath> reads the content of a file and prints it on the screen
+int FS::cat(std::string filepath)
+{
+    std::cout << "FS::cat(" << filepath << ")\n";
+    return 0;
+}
+
+// ls lists the content in the currect directory (files and sub-directories)
+int FS::ls()
+{
+    std::cout << "FS::ls()\n";
+    return 0;
+}
+
+// cp <sourcepath> <destpath> makes an exact copy of the file
+// <sourcepath> to a new file <destpath>
+int FS::cp(std::string sourcepath, std::string destpath)
+{
+    std::cout << "FS::cp(" << sourcepath << "," << destpath << ")\n";
+    return 0;
+}
+
+// mv <sourcepath> <destpath> renames the file <sourcepath> to the name <destpath>,
+// or moves the file <sourcepath> to the directory <destpath> (if dest is a directory)
+int FS::mv(std::string sourcepath, std::string destpath)
+{
+    std::cout << "FS::mv(" << sourcepath << "," << destpath << ")\n";
+    return 0;
+}
+
+// rm <filepath> removes / deletes the file <filepath>
+int FS::rm(std::string filepath)
+{
+    std::cout << "FS::rm(" << filepath << ")\n";
+    return 0;
+}
+
+// append <filepath1> <filepath2> appends the contents of file <filepath1> to
+// the end of file <filepath2>. The file <filepath1> is unchanged.
+int FS::append(std::string filepath1, std::string filepath2)
+{
+    std::cout << "FS::append(" << filepath1 << "," << filepath2 << ")\n";
+    return 0;
+}
+
+// mkdir <dirpath> creates a new sub-directory with the name <dirpath>
+// in the current directory
+int FS::mkdir(std::string dirpath)
+{
+    std::cout << "FS::mkdir(" << dirpath << ")\n";
+    return 0;
+}
+
+// cd <dirpath> changes the current (working) directory to the directory named <dirpath>
+int FS::cd(std::string dirpath)
+{
+    std::cout << "FS::cd(" << dirpath << ")\n";
+    return 0;
+}
+
+// pwd prints the full path, i.e., from the root directory, to the current
+// directory, including the currect directory name
+int FS::pwd()
+{
+    std::cout << "FS::pwd()\n";
+    return 0;
+}
+
+// chmod <accessrights> <filepath> changes the access rights for the
+// file <filepath> to <accessrights>.
+int FS::chmod(std::string accessrights, std::string filepath)
+{
+    std::cout << "FS::chmod(" << accessrights << "," << filepath << ")\n";
+    return 0;
+}

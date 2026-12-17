@@ -28,7 +28,6 @@ int main(int argc, char **argv)
         int start;
         int end;
         int elements;
-        unsigned empty;
     };
 
     sem_t *sem_id1 = sem_open(semName1, O_CREAT, O_RDWR, 10);
@@ -43,7 +42,7 @@ int main(int argc, char **argv)
     /* allocate a chunk of shared memory */
     shmid = shmget(IPC_PRIVATE, SHMSIZE, IPC_CREAT | SHM_R | SHM_W);
     shmp = (struct shm_struct *)shmat(shmid, addr, 0);
-    shmp->empty = 0;
+
     shmp->start = 0;
     shmp->end = 0;
     shmp->elements = 0;
@@ -62,7 +61,6 @@ int main(int argc, char **argv)
             shmp->buffer[shmp->end] = var1;
             shmp->end = (shmp->end + 1) % 10;
             shmp->elements++;
-            shmp->empty = 1;
             sem_getvalue(sem_id1, &sem1Value);
             printf("Current sem1 value is: %d\n", sem1Value);
             sem_post(sem_id2);
@@ -90,7 +88,6 @@ int main(int argc, char **argv)
             var2 = shmp->buffer[shmp->start];
             shmp->start = (shmp->start + 1) % 10;
             shmp->elements--;
-            shmp->empty = 0;
             printf("Received %d\n", var2);
             fflush(stdout);
             sem_post(sem_id1);
