@@ -22,6 +22,7 @@ void FS::storeFat()
 
 int FS::findEntry(uint16_t dir_blk, const std::string &name)
 {
+
     /*
 
         Läs in katalog block av fil A i temp block
@@ -30,6 +31,7 @@ int FS::findEntry(uint16_t dir_blk, const std::string &name)
         return true or false
 
     */
+
     uint8_t blk[BLOCK_SIZE];
     disk.read(dir_blk, blk);
     dir_entry *entries = reinterpret_cast<dir_entry *>(blk);
@@ -66,21 +68,21 @@ int FS::format()
 int FS::create(std::string filepath)
 {
     /*
-        Kolla om duplicate entry finns? -- Guard clause
+        [DONE] Kolla om duplicate entry finns? -- Guard clause
 
-        Checka om namnet är större än 55 tecken och ändelse mer än 3 tecken
+        [TODO] Checka om namnet är större än 55 tecken och ändelse mer än 3 tecken
 
-        läs från commandline - ta shell inputs
+        [TODO] läs från commandline - ta shell inputs
 
-        Allocate blocks och skriv data -- formating av blocks
+        [TODO] Allocate blocks och skriv data -- formating av blocks
 
-        Bygg root och insert till root? -- bygg på root index
+        [TODO] Bygg root och insert till root? -- bygg på root index
     */
     std::cout << "FS::create(" << filepath << ")\n";
 
     if (findEntry(ROOT_BLOCK, filepath) >= 0)
     {
-        return -1;
+        return 1;
     }
 
     return 0;
