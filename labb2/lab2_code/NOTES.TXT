@@ -1,0 +1,148 @@
+    // 2. Read data from stdin until an empty line
+    std::string data;
+    std::string line;
+    while (std::getline(std::cin, line)) {
+        if (line.empty()) break;
+        data += line;
+        data += '\n';
+    }
+
+
+
+
+    diskfile.bin  =  2048 blocks × 4096 bytes  =  8,388,608 bytes
+
+Block 0        Block 1        Block 2        Block 3       ...   Block 2047
+┌──────────┐   ┌──────────┐   ┌──────────┐   ┌──────────┐         ┌──────────┐
+│  ROOT    │   │   FAT    │   │  data /  │   │  data /  │   ...   │  data /  │
+│  DIR     │   │ (2048    │   │  dir     │   │  dir     │         │  dir     │
+│  (4096B) │   │ entries) │   │  block   │   │  block   │         │  block   │
+└──────────┘   └──────────┘   └──────────┘   └──────────┘         └──────────┘
+ offset 0       offset 4096    offset 8192    offset 12288        offset 2047*4096
+
+
+ fat[] is int16_t[2048]  —  one 2-byte entry per disk block
+
+index:   0      1      2      3      4      5     ...   2047
+        ┌──────┬──────┬──────┬──────┬──────┬──────┬─────┬──────┐
+value:  │ EOF  │ EOF  │ blk? │ blk? │ blk? │ blk? │ ... │ blk? │
+        └──────┴──────┴──────┴──────┴──────┴──────┴─────┴──────┘
+          root   FAT    (0xFFFF = EOF, 0x0000 = FREE, else = next block no.)
+
+
+create(name)
+  │
+  ├─ findEntry(root, name) ≥ 0?  ──► error (duplicate)
+  │
+  ├─ read stdin until empty line  ──► data string
+  │
+  ├─ for each 4 KB chunk of data:
+  │     allocBlock()              ──► blk_no
+  │     copy chunk → block buffer
+  │     disk.write(blk_no, buf)
+  │     link FAT: prev → blk_no, blk_no = EOF
+  │     advance offset
+  │
+  ├─ build dir_entry {name, size, first_blk, TYPE_FILE, rw-}
+  │
+  ├─ addEntry(root, entry)        ──► write entry into a root slot
+  │
+  └─ storeFat()                   ──► persist FAT to disk block 1
+
+
+  # `create()` — compact issue checklist
+
+## 🔴 Blockers
+    
+- [ ] No `dir_entry` built, no `addEntry(ROOT_BLOCK, e)` → file invisible, blocks leaked
+
+## 🟡 Correctness
+
+- [ ] `filepath.size() > 56` → should be `>= 56` (56 bytes = 55 chars + NUL)
+- [ ] Tail `FAT_EOF` never set explicitly — relies on `allocBlock()` setting `fat[i]=FAT_EOF`; confirm or add
+- [ ] Empty file: `first` stays `-1` → must store `FAT_FREE` in `e.first_blk`, not `(uint16_t)-1`
+- [ ] `std::min<uint32_t>` truncates `size_t` → use `std::min<size_t>` + `size_t len`
+
+## 🟠 Hygiene
+
+- [ ] `int` + `-1` sentinel mixed with `uint16_t` casts → be consistent (`!= -1` everywhere, cast only at `first_blk`)
+
+## ✅ Correct (leave alone)
+
+- Duplicate check · stdin read · free-space precheck · `offset` logic · `memcpy`+`disk.write` · chain linking · `offset += len`
+
+## Fix order (7 items)
+
+1. `allocBlock()`
+2. Move OOM check up
+3. `first != -1`
+4. `storeFat()`
+5. `dir_entry` + `addEntry`
+6. Delete debug `cout`
+7. `>= 56`
+
+
+
+
+Lösning för resolve parent path ---->
+
+Start: absolut eller relativ
+Börjar sökvägen med / är det en absolut sökväg: starta i ROOT_BLOCK.
+Annars är den relativ: starta i current_dir.
+
+.. behöver ingen specialbehandling. Det är en vanlig post i varje katalogblock vars first_blk pekar på föräldern, så ../dir3 fungerar med samma loop.
+
+Dela upp sökvägen
+cpp
+std::vector<std::string> split_path(const std::string &path)
+{
+    std::vector<std::string> parts;
+    std::stringstream ss(path);
+    std::string item;
+    while (std::getline(ss, item, '/'))
+        if (!item.empty())          // hoppar över tomma delar (inledande '/', "//")
+            parts.push_back(item);
+    return parts;
+}
+
+Du behöver #include <sstream> och <vector>.
+
+Gå ner till katalogen
+
+En praktisk hjälpfunktion: ta en sökväg, returnera blocknumret för katalogen som innehåller sista komponenten, och sista komponentens namn separat. Då kan create, cat, rm, mv osv. alla använda den:
+
+cpp
+// path "/dir1/dir2/fil1" -> parent_blk = 7, name = "fil1"
+int FS::resolve_parent(const std::string &path, uint16_t &parent_blk, std::string &name)
+{
+    std::vector<std::string> parts = split_path(path);
+    if (parts.empty()) return -1;               // t.ex. bara "/"
+
+    uint16_t blk = (path[0] == '/') ? ROOT_BLOCK : current_dir;
+
+    for (size_t i = 0; i + 1 < parts.size(); i++) {   // alla utom sista
+        dir_entry e;
+        if (find_entry(blk, parts[i], e) == -1) return -1;   // finns inte
+        if (e.type != TYPE_DIR) return -1;                   // måste vara katalog
+        blk = e.first_blk;
+    }
+    parent_blk = blk;
+    name = parts.back();
+    return 0;
+}
+
+(Den använder varianten av find_entry med dir_entry& som utparameter.)
+
+Då blir till exempel create:
+
+cpp
+uint16_t dir; std::string name;
+if (resolve_parent(filepath, dir, name) != 0) return -1;
+// använd sedan dir i stället för current_dir överallt
+Särfall att tänka på
+cd / och sökvägen / har inga komponenter. Hantera det separat: current_dir = ROOT_BLOCK.
+cd med lång sökväg (cd dir1/dir2): här är alla komponenter kataloger, så gå hela vägen och sätt current_dir till sista blocket.
+.. i roten. Rotens block 0 har ingen ..-post om du inte lägger in en. Antingen lägger du in en .. i roten som pekar på sig själv (first_blk = 0) i format, eller så specialhanterar du det. Kolla vad testfilen förväntar sig.
+pwd går åt andra hållet: följ .. uppåt och slå upp namnet i förälderns block, som vi gick igenom tidigare.
+
+Det här är därför det lönar sig att alla funktioner tar ett blocknummer: sökvägsupplösningen ger dig rätt blocknummer, och resten av koden är oförändrad.

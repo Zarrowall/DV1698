@@ -2,6 +2,10 @@
 #include <cstdint>
 #include "disk.h"
 #include <cstring>
+#include <vector>
+#include <sstream>
+#include <algorithm>
+#include <string>
 
 #ifndef __FS_H__
 #define __FS_H__
@@ -32,11 +36,20 @@ private:
     Disk disk;
     // size of a FAT entry is 2 bytes
     int16_t fat[BLOCK_SIZE / 2];
+    uint16_t current_dir;
 
     // --- TASK 1 HELPERS --- //
-    void FS::loadFat();
-    void FS::storeFat();
-    int FS::findEntry(uint16_t dir_blk, const std::string &name);
+    void loadFat();
+    void storeFat();
+    void freeChain(uint16_t first_blk);
+
+    int addEntry(uint16_t dirblk, const dir_entry &entry);
+    int findEntry(uint16_t dir_blk, const std::string &name);
+    int AllocateBlocks();
+    int resolve_parent(const std::string &path, uint16_t &parent_blk, std::string &name);
+    std::vector<std::string> split_path(const std::string &path);
+    bool dirHasSpace(uint16_t dir_blk);
+    int findEntry(uint16_t dir_blk, const std::string &name, dir_entry &out);
 
 public:
     FS();

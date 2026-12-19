@@ -4,6 +4,7 @@
 
 FS::FS()
 {
+    current_dir = ROOT_BLOCK;
     std::cout << "FS::FS()... Creating file system\n";
 }
 
@@ -20,71 +21,226 @@ void FS::storeFat()
     disk.write(FAT_BLOCK, reinterpret_cast<uint8_t *>(fat));
 }
 
-int FS::findEntry(uint16_t dir_blk, const std::string &name)
+void FS::freeChain(uint16_t firstBLK)
 {
+    if (firstBLK == 0 || firstBLK == FAT_FREE)
+    {
+        return;
+    }
+    int16_t current = firstBLK;
+    while (current != FAT_EOF && current != FAT_FREE && current > 0)
+    {
+        int16_t next = fat[current];
+        fat[current] = FAT_FREE;
+        current = next;
+    }
+}
 
-    /*
+int FS::addEntry(uint16_t dirblk, const dir_entry &entry)
+{
+    uint8_t blk[BLOCK_SIZE];
+    disk.read(dirblk, blk);
+    dir_entry *entries = reinterpret_cast<dir_entry *>(blk);
+    int N = BLOCK_SIZE / sizeof(dir_entry);
+    int slot = -1;
+    for (int i = 0; i < N; i++)
+    {
+        if (entries[i].file_name[0] == '\0')
+        { // ledig plats
+            slot = i;
+            break;
+        }
+    }
+    if (slot == -1)
+        return -1; // katalogen är full
 
-        Läs in katalog block av fil A i temp block
-        jämför med Fil B katalog block
-        do stuff
-        return true or false
+    entries[slot] = entry; // kopierar hela 64-bytesposten
+    disk.write(dirblk, blk);
+    return 0;
+}
 
-    */
-
+int FS::findEntry(uint16_t dir_blk, const std::string &name, dir_entry &out)
+{
     uint8_t blk[BLOCK_SIZE];
     disk.read(dir_blk, blk);
     dir_entry *entries = reinterpret_cast<dir_entry *>(blk);
+    const int N = BLOCK_SIZE / sizeof(dir_entry);
 
-    for (int i = 0; i < (BLOCK_SIZE / sizeof(dir_entry)); ++i)
+    for (int i = 0; i < N; ++i)
     {
-        if (entries[i].file_name == name && entries[i].file_name[0] != '\0')
+        if (entries[i].file_name[0] != '\0' && name == entries[i].file_name)
         {
+            out = entries[i];
+            return i;
+        }
+    }
+    return -1;
+}
+
+int FS::findEntry(uint16_t dir_blk, const std::string &name)
+{
+    dir_entry tmp;
+    return findEntry(dir_blk, name, tmp);
+}
+
+bool FS::dirHasSpace(uint16_t dir_blk)
+{
+    uint8_t blk[BLOCK_SIZE];
+    disk.read(dir_blk, blk);
+    dir_entry *entries = reinterpret_cast<dir_entry *>(blk);
+    const int N = BLOCK_SIZE / sizeof(dir_entry);
+    for (int i = 0; i < N; i++)
+        if (entries[i].file_name[0] == '\0')
+            return true;
+    return false;
+}
+
+int FS::AllocateBlocks()
+{
+    for (int i = 2; i < BLOCK_SIZE / 2; i++)
+    {
+        if (fat[i] == FAT_FREE)
+        {
+            fat[i] = FAT_EOF;
             return i;
         }
     }
 
     return -1;
 }
-// formats the disk, i.e., creates an empty file system
+
 int FS::format()
 {
     fat[ROOT_BLOCK] = FAT_EOF;
     fat[FAT_BLOCK] = FAT_EOF;
     for (int i = 2; i < BLOCK_SIZE / 2; i++)
-    {
         fat[i] = FAT_FREE;
-    }
     storeFat();
 
     uint8_t blk[BLOCK_SIZE];
     std::memset(blk, 0, BLOCK_SIZE);
     disk.write(ROOT_BLOCK, blk);
+
+    current_dir = ROOT_BLOCK;
     return 0;
 }
 
-// create <filepath> creates a new file on the disk, the data content is
-// written on the following rows (ended with an empty row)
+int FS::resolve_parent(const std::string &path, uint16_t &parent_blk, std::string &name)
+{
+    std::vector<std::string> parts = split_path(path);
+    if (parts.empty())
+        return -1; // t.ex. bara "/"
+
+    uint16_t blk = (path[0] == '/') ? ROOT_BLOCK : current_dir;
+
+    for (size_t i = 0; i + 1 < parts.size(); i++)
+    { // alla utom sista
+        dir_entry e;
+        if (findEntry(blk, parts[i], e) == -1)
+            return -1; // finns inte
+        if (e.type != TYPE_DIR)
+            return -1; // måste vara katalog
+        blk = e.first_blk;
+    }
+    parent_blk = blk;
+    name = parts.back();
+    return 0;
+}
+
+std::vector<std::string> FS::split_path(const std::string &path)
+{
+    std::vector<std::string> parts;
+    std::stringstream ss(path);
+    std::string item;
+    while (std::getline(ss, item, '/'))
+        if (!item.empty()) // hoppar över tomma delar (inledande '/', "//")
+            parts.push_back(item);
+    return parts;
+}
+
 int FS::create(std::string filepath)
 {
-    /*
-        [DONE] Kolla om duplicate entry finns? -- Guard clause
 
-        [TODO] Checka om namnet är större än 55 tecken och ändelse mer än 3 tecken
+    // 1. Katalog och filnamn
+    uint16_t dir;
+    std::string name;
+    if (resolve_parent(filepath, dir, name) != 0)
+        return -1;
 
-        [TODO] läs från commandline - ta shell inputs
-
-        [TODO] Allocate blocks och skriv data -- formating av blocks
-
-        [TODO] Bygg root och insert till root? -- bygg på root index
-    */
-    std::cout << "FS::create(" << filepath << ")\n";
-
-    if (findEntry(ROOT_BLOCK, filepath) >= 0)
-    {
+    // 3. Felkontroller innan något allokeras
+    if (name.size() > 55 || name == "." || name == "..")
         return 1;
+    if (findEntry(dir, name) != -1)
+        return 1; // namnet finns redan (fil eller katalog)
+    if (!dirHasSpace(dir))
+        return 1; // katalogen full
+
+    // 2. Läs datan först (shellen har redan bett om den)
+
+    std::string line, fileData;
+    while (std::getline(std::cin, line))
+    {
+        if (line.empty())
+            break;
+        fileData += line;
+        fileData += "\n";
+    }
+    // 4. Antal block, tom fil får ett block
+    size_t size = fileData.size();
+    int nblocks = (size + BLOCK_SIZE - 1) / BLOCK_SIZE;
+    if (nblocks == 0)
+        nblocks = 1;
+
+    int freeBlocks = 0;
+    for (int i = 2; i < BLOCK_SIZE / 2; i++)
+        if (fat[i] == FAT_FREE)
+            freeBlocks++;
+    if (freeBlocks < nblocks)
+        return -1;
+
+    // 5. Allokera, länka, skriv
+    int first = -1, previous = -1;
+    for (int b = 0; b < nblocks; b++)
+    {
+        int BLKNUM = AllocateBlocks();
+        if (BLKNUM < 0)
+        {
+            if (first != -1)
+                freeChain(first);
+            return -1;
+        }
+        if (first == -1)
+            first = BLKNUM;
+        else
+            fat[previous] = BLKNUM;
+        previous = BLKNUM;
+
+        uint8_t buf[BLOCK_SIZE] = {0};
+        uint32_t offset = b * BLOCK_SIZE;
+        if (offset < size)
+        {
+            uint32_t len = std::min<uint32_t>(BLOCK_SIZE, size - offset);
+            memcpy(buf, fileData.data() + offset, len);
+        }
+        disk.write(BLKNUM, buf);
     }
 
+    // 6. Posten i katalogen
+    dir_entry e;
+    memset(&e, 0, sizeof(e));
+    strncpy(e.file_name, name.c_str(), 55);
+    e.size = size;
+    e.first_blk = first;
+    e.type = TYPE_FILE;
+    e.access_rights = READ | WRITE;
+    if (addEntry(dir, e) != 0)
+    {
+        freeChain(first); // släpp blocken om posten inte fick plats
+        return -1;
+    }
+
+    // 7. FAT sist
+    storeFat();
     return 0;
 }
 
