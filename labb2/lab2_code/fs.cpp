@@ -1,5 +1,8 @@
 #include <iostream>
 #include <cstring>
+#include <vector>
+#include <sstream>
+#include <algorithm>
 #include "fs.h"
 
 FS::FS()
@@ -23,7 +26,7 @@ void FS::storeFat()
 
 void FS::freeChain(uint16_t firstBLK)
 {
-    if (firstBLK == 0 || firstBLK == FAT_FREE)
+    if (firstBLK <= 1 || firstBLK == FAT_FREE)
     {
         return;
     }
@@ -75,12 +78,6 @@ int FS::findEntry(uint16_t dir_blk, const std::string &name, dir_entry &out)
         }
     }
     return -1;
-}
-
-int FS::findEntry(uint16_t dir_blk, const std::string &name)
-{
-    dir_entry tmp;
-    return findEntry(dir_blk, name, tmp);
 }
 
 bool FS::dirHasSpace(uint16_t dir_blk)
@@ -165,12 +162,13 @@ int FS::create(std::string filepath)
     uint16_t dir;
     std::string name;
     if (resolve_parent(filepath, dir, name) != 0)
-        return -1;
+        return 1;
 
     // 3. Felkontroller innan något allokeras
     if (name.size() > 55 || name == "." || name == "..")
         return 1;
-    if (findEntry(dir, name) != -1)
+    dir_entry tmp;
+    if (findEntry(dir, name, tmp) != -1)
         return 1; // namnet finns redan (fil eller katalog)
     if (!dirHasSpace(dir))
         return 1; // katalogen full
@@ -247,14 +245,57 @@ int FS::create(std::string filepath)
 // cat <filepath> reads the content of a file and prints it on the screen
 int FS::cat(std::string filepath)
 {
-    std::cout << "FS::cat(" << filepath << ")\n";
+    dir_entry tmp_entry;
+    if (findEntry(current_dir, filepath, tmp_entry) == -1)
+    {
+        return 1;
+    }
+    if (tmp_entry.type == TYPE_DIR)
+    {
+        return 1;
+    }
+    if ((tmp_entry.access_rights & READ) == 0)
+    {
+        return 1;
+    }
+    // Potential crash here fix later
+    uint16_t nextBlock = tmp_entry.first_blk;
+    uint8_t blk[BLOCK_SIZE];
+    uint32_t remaining = tmp_entry.size;
+    while (nextBlock != -1 && remaining > 0)
+    {
+        disk.read(nextBlock, blk);
+        uint32_t sizeN = std::min<uint32_t>(remaining, BLOCK_SIZE);
+        std::cout.write(reinterpret_cast<char *>(blk), sizeN);
+        remaining -= sizeN;
+        nextBlock = fat[nextBlock];
+    }
+
     return 0;
 }
 
 // ls lists the content in the currect directory (files and sub-directories)
 int FS::ls()
 {
-    std::cout << "FS::ls()\n";
+    uint8_t blk[BLOCK_SIZE];
+
+    if (disk.read(current_dir, blk) != 0)
+    {
+        return 1;
+    }
+    dir_entry *entries = reinterpret_cast<dir_entry *>(blk);
+    const int N = BLOCK_SIZE / sizeof(dir_entry);
+    std::cout << "name\t size\n";
+    for (int i = 0; i < N; i++)
+    {
+        if (entries[i].file_name[0] == '\0')
+        {
+            continue;
+        }
+
+        std::cout << entries[i].file_name << "\t " << std::to_string(entries[i].size) << "\n";
+    }
+
     return 0;
 }
 
