@@ -47,6 +47,7 @@ private:
     int findEntry(uint16_t dir_blk, const std::string &name);
     int AllocateBlocks();
     int resolve_parent(const std::string &path, uint16_t &parent_blk, std::string &name);
+    int resolvePath(const std::string &path, dir_entry &out, uint16_t &parent_blk, std::string &leaf_name);
     std::vector<std::string> split_path(const std::string &path);
     bool dirHasSpace(uint16_t dir_blk);
     int findEntry(uint16_t dir_blk, const std::string &name, dir_entry &out);

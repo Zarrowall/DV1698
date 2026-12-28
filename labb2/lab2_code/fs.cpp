@@ -143,6 +143,34 @@ int FS::resolve_parent(const std::string &path, uint16_t &parent_blk, std::strin
     name = parts.back();
     return 0;
 }
+int FS::resolvePath(const std::string &path, dir_entry &out, uint16_t &parent_blk, std::string &leaf_name)
+{
+    std::vector<std::string> parts = split_path(path);
+    if (parts.empty())
+        return -1; // om tom path "/" return
+
+    uint16_t blk = (path[0] == '/') ? ROOT_BLOCK : current_dir;
+    /*
+    Walk every component except for last
+    They must Exists and be a directory otherwise the path doesnt continue.
+    */
+    for (size_t i = 0; i + 1 < parts.size(); i++)
+    {
+        dir_entry entry;
+        if (findEntry(blk, parts[i], entry) == -1)
+            return -1; // missing
+        if (entry.type != TYPE_DIR)
+            return -1; // not a directory
+        blk = entry.first_blk;
+    }
+    // look up leaf in the directory we landed in
+    leaf_name = parts.back();
+    if (findEntry(blk, leaf_name, out) == -1)
+        return -1; // final not found
+
+    parent_blk = blk;
+    return 0;
+}
 
 std::vector<std::string> FS::split_path(const std::string &path)
 {
@@ -245,26 +273,27 @@ int FS::create(std::string filepath)
 // cat <filepath> reads the content of a file and prints it on the screen
 int FS::cat(std::string filepath)
 {
-    dir_entry tmp_entry;
-    if (findEntry(current_dir, filepath, tmp_entry) == -1)
+    dir_entry src;
+    if (findEntry(current_dir, filepath, src) == -1)
     {
         return 1;
     }
-    if (tmp_entry.type == TYPE_DIR)
+    if (src.type == TYPE_DIR)
     {
         return 1;
     }
-    if ((tmp_entry.access_rights & READ) == 0)
+    if ((src.access_rights & READ) == 0)
     {
         return 1;
     }
     // Potential crash here fix later
-    uint16_t nextBlock = tmp_entry.first_blk;
+    int16_t nextBlock = static_cast<int16_t>(src.first_blk);
     uint8_t blk[BLOCK_SIZE];
-    uint32_t remaining = tmp_entry.size;
-    while (nextBlock != -1 && remaining > 0)
+    uint32_t remaining = src.size;
+    while (nextBlock != FAT_EOF && remaining > 0)
     {
-        disk.read(nextBlock, blk);
+        if (disk.read(nextBlock, blk) == -1)
+            return 1;
         uint32_t sizeN = std::min<uint32_t>(remaining, BLOCK_SIZE);
         std::cout.write(reinterpret_cast<char *>(blk), sizeN);
         remaining -= sizeN;
@@ -301,9 +330,136 @@ int FS::ls()
 
 // cp <sourcepath> <destpath> makes an exact copy of the file
 // <sourcepath> to a new file <destpath>
-int FS::cp(std::string sourcepath, std::string destpath)
+int FS::cp(std::string sourcepath, std::string destpath) // cp <sourcefilename> <destfilename>:
 {
-    std::cout << "FS::cp(" << sourcepath << "," << destpath << ")\n";
+    loadFat();
+    /*
+    1. Hitta SOURCE entry, Kopiera dess size, first datablock, type och rights
+    2. Hitta DESTINATION ~vet ej hur jag ska beskriva processen
+    3. Duplicera Datablocks genom att gå Genom Chainen av FAT från första -> EOF För varje block skapar vi nya blocks | Read source write Destination
+    4. skapa ny dir entry på destination med nya namnet kopierade size och nya blk
+    */
+    // std::cout << "FS::cp(" << sourcepath << "," << destpath << ")\n";
+
+    /*
+        1 Resolve Source
+    */
+    dir_entry src;
+    uint16_t src_parent;
+    std::string src_name;
+
+    if (resolvePath(sourcepath, src, src_parent, src_name) != 0)
+        return 1;
+    if (src.type == TYPE_DIR)
+        return 1;
+    if (!(src.access_rights & READ))
+        return 1;
+    /*
+        2 Destination
+    */
+    uint16_t dest_dir = current_dir;
+    std::string dest_name;
+    dir_entry destination_entry;
+
+    uint16_t destination_parent;
+    std::string destination_leaf;
+
+    if (resolvePath(destpath, destination_entry, destination_parent, destination_leaf) == 0)
+    {
+        // destpath already exists
+        if (destination_entry.type != TYPE_DIR)
+            return 1; // file already exists
+        if (!(destination_entry.access_rights & WRITE))
+            return 1; // no write on dir
+        // existing Directory copy into it with source name
+        dest_dir = destination_entry.first_blk;
+        dest_name = src_name;
+    }
+    else
+    {
+        // destpath doesnt exist split into parent dir + new name
+        if (resolve_parent(destpath, dest_dir, dest_name) != 0)
+            return 1;
+        if (dest_name.empty() || dest_name.size() > 55 || dest_name == "." || dest_name == "..")
+            return 1;
+        dir_entry tmp;
+        if (findEntry(dest_dir, dest_name, tmp) != -1) // if name taken throw an error
+            return 1;
+    }
+    if (!dirHasSpace(dest_dir)) // out of space bozo
+        return 1;
+
+    /*
+        3 Copy Datablocks
+    */
+    int16_t nextBlock = static_cast<int16_t>(src.first_blk);
+    uint8_t blk[BLOCK_SIZE];
+    uint32_t remaining = src.size;
+    std::string data;
+    while (nextBlock != FAT_EOF && remaining > 0)
+    {
+        if (disk.read(nextBlock, blk) == -1)
+            return 1;
+
+        uint32_t sizeN = std::min<uint32_t>(remaining, BLOCK_SIZE);
+        data.append(reinterpret_cast<char *>(blk), sizeN);
+        remaining -= sizeN;
+        nextBlock = fat[nextBlock];
+    }
+    /*
+        4 New directory entry
+    */
+
+    // 4. Antal block, tom fil får ett block
+    size_t size = data.size();
+    int nblocks = (size + BLOCK_SIZE - 1) / BLOCK_SIZE;
+    if (nblocks == 0)
+        nblocks = 1;
+
+    // 5. Allokera, länka, skriv
+    int first = -1, previous = -1;
+    for (int b = 0; b < nblocks; b++)
+    {
+        int BLKNUM = AllocateBlocks();
+        if (BLKNUM < 0)
+        {
+            if (first != -1)
+                freeChain(first);
+            storeFat();
+            return -1;
+        }
+        if (first == -1)
+            first = BLKNUM;
+        else
+            fat[previous] = BLKNUM;
+        previous = BLKNUM;
+
+        uint8_t buf[BLOCK_SIZE] = {0};
+        uint32_t offset = b * BLOCK_SIZE;
+        if (offset < size)
+        {
+            uint32_t len = std::min<uint32_t>(BLOCK_SIZE, size - offset);
+            memcpy(buf, data.data() + offset, len);
+        }
+        disk.write(BLKNUM, buf);
+    }
+
+    // 6. Posten i katalogen
+    dir_entry e;
+    memset(&e, 0, sizeof(e));
+    strncpy(e.file_name, dest_name.c_str(), 55);
+    e.size = size;
+    e.first_blk = first;
+    e.type = TYPE_FILE;
+    e.access_rights = READ | WRITE;
+    if (addEntry(dest_dir, e) != 0)
+    {
+        freeChain(first); // släpp blocken om posten inte fick plats
+        return -1;
+    }
+
+    // 7. FAT sist
+    storeFat();
     return 0;
 }
 
