@@ -80,6 +80,25 @@ int FS::findEntry(uint16_t dir_blk, const std::string &name, dir_entry &out)
     return -1;
 }
 
+int FS::removeEntry(uint16_t dir_blk, const std::string &name)
+{
+    uint8_t blk[BLOCK_SIZE];
+    if (disk.read(dir_blk, blk) != 0)
+        return -1;
+    dir_entry *entries = reinterpret_cast<dir_entry *>(blk);
+    const int N = BLOCK_SIZE / sizeof(dir_entry);
+
+    for (int i = 0; i < N; i++)
+    {
+        if (entries[i].file_name[0] != '\0' && name == entries[i].file_name)
+        {
+            memset(&entries[i], 0, sizeof(dir_entry));
+            return disk.write(dir_blk, blk);
+        }
+    }
+    return -1;
+}
+
 bool FS::dirHasSpace(uint16_t dir_blk)
 {
     uint8_t blk[BLOCK_SIZE];
@@ -467,6 +486,31 @@ int FS::cp(std::string sourcepath, std::string destpath) // cp <sourcefilename> 
 // or moves the file <sourcepath> to the directory <destpath> (if dest is a directory)
 int FS::mv(std::string sourcepath, std::string destpath)
 {
+    loadFat();
+    dir_entry src;
+    int src_index = findEntry(current_dir, sourcepath, src);
+
+    if (src_index == -1)
+        return 1; // source not found
+    if (src.type == TYPE_DIR)
+        return 1;
+
+    dir_entry tmp;
+    if (findEntry(current_dir, destpath, tmp) != -1)
+        return 1; // dest already exists
+    if (destpath.empty() || destpath.size() > 55 || destpath == "." || destpath == "..")
+        return 1;
+
+    uint8_t blk[BLOCK_SIZE];
+    if (disk.read(current_dir, blk) != 0)
+        return 1;
+    dir_entry *entries = reinterpret_cast<dir_entry *>(blk);
+    memset(entries[src_index].file_name, 0, sizeof(entries[src_index].file_name));
+    strncpy(entries[src_index].file_name, destpath.c_str(), 55);
+    if (disk.write(current_dir, blk) != 0)
+        return 1;
+    storeFat();
+
     std::cout << "FS::mv(" << sourcepath << "," << destpath << ")\n";
     return 0;
 }
@@ -474,15 +518,120 @@ int FS::mv(std::string sourcepath, std::string destpath)
 // rm <filepath> removes / deletes the file <filepath>
 int FS::rm(std::string filepath)
 {
-    std::cout << "FS::rm(" << filepath << ")\n";
-    return 0;
+    loadFat();
+    dir_entry src;
+    int src_index = findEntry(current_dir, filepath, src);
+
+    if (src_index == -1)
+        return 1; // source not found
+    if (src.type == TYPE_DIR)
+        return 1; // cannot remove dir
+    freeChain(src.first_blk);
+    return removeEntry(current_dir, filepath);
 }
 
 // append <filepath1> <filepath2> appends the contents of file <filepath1> to
 // the end of file <filepath2>. The file <filepath1> is unchanged.
 int FS::append(std::string filepath1, std::string filepath2)
 {
-    std::cout << "FS::append(" << filepath1 << "," << filepath2 << ")\n";
+    loadFat();
+    dir_entry f1;
+    dir_entry f2;
+    int filepath1_index = findEntry(current_dir, filepath1, f1);
+    int filepath2_index = findEntry(current_dir, filepath2, f2);
+
+    if (filepath1_index == -1 || filepath2_index == -1)
+        return 1; // F1 or F2 doesn't exist
+    if (f1.type == TYPE_DIR || f2.type == TYPE_DIR)
+        return 1; // F1 or F2 is a directory
+    if (!(f1.access_rights & READ) || !(f2.access_rights & WRITE))
+        return 1; // F1 has no read perm, or f2 has no write perm
+    if (f1.size == 0)
+        return 0; // F1 is empty, nothing to append
+
+    uint32_t remaining = f1.size;
+    int16_t nextBlock = static_cast<int16_t>(f1.first_blk);
+    uint8_t blk[BLOCK_SIZE];
+
+    std::string data;
+    while (nextBlock != FAT_EOF && remaining > 0)
+    {
+        if (disk.read(nextBlock, blk) == -1)
+            return 1;
+
+        uint32_t sizeN = std::min<uint32_t>(remaining, BLOCK_SIZE);
+        data.append(reinterpret_cast<char *>(blk), sizeN);
+        remaining -= sizeN;
+        nextBlock = fat[nextBlock];
+    }
+
+    uint16_t last = f2.first_blk;
+    while (fat[last] != FAT_EOF && fat[last] != FAT_FREE && fat[last] > 0)
+    {
+        last = fat[last];
+    }
+
+    uint16_t f2_tail = f2.size % BLOCK_SIZE; //
+    if (f2_tail == 0 && f2.size > 0)
+    {
+        f2_tail = BLOCK_SIZE;
+    }
+    int written = 0;
+    int total = data.size();
+
+    while (written < total)
+    {
+        uint32_t space = BLOCK_SIZE - f2_tail;
+        if (space == 0)
+        {
+            int newBlock = AllocateBlocks();
+            if (newBlock < 0)
+            {
+                storeFat();
+                return 1;
+            }
+            fat[last] = newBlock;
+            last = newBlock;
+            f2_tail = 0;
+            space = BLOCK_SIZE;
+        }
+        uint32_t take = std::min<uint32_t>(space, total - written);
+
+        uint8_t destination[BLOCK_SIZE];
+        if (disk.read(last, destination) == -1)
+            return 1;
+        memcpy(destination + f2_tail, data.data() + written, take);
+        if (disk.write(last, destination) == -1)
+            return 1;
+
+        written += take;
+        f2_tail += take;
+
+        if (written < total)
+        {
+            int newBlock = AllocateBlocks();
+            if (newBlock < 0)
+            {
+                storeFat();
+                return 1;
+            }
+            fat[last] = newBlock;
+            last = newBlock;
+            f2_tail = 0;
+            space = BLOCK_SIZE;
+        }
+    }
+    f2.size += data.size(); // Update f2's size
+    uint8_t dir_blk[BLOCK_SIZE];
+    if (disk.read(current_dir, dir_blk) == -1) // Read dir block
+        return 1;
+
+    dir_entry *entries = reinterpret_cast<dir_entry *>(dir_blk);
+    entries[filepath2_index] = f2; // Update f2 entry
+    if (disk.write(current_dir, dir_blk) == -1)
+        return 1;
+
+    storeFat();
     return 0;
 }
 
@@ -497,6 +646,7 @@ int FS::mkdir(std::string dirpath)
 // cd <dirpath> changes the current (working) directory to the directory named <dirpath>
 int FS::cd(std::string dirpath)
 {
+
     std::cout << "FS::cd(" << dirpath << ")\n";
     return 0;
 }

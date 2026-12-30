@@ -45,6 +45,7 @@ private:
 
     int addEntry(uint16_t dirblk, const dir_entry &entry);
     int findEntry(uint16_t dir_blk, const std::string &name);
+    int removeEntry(uint16_t dir_blk, const std::string &name);
     int AllocateBlocks();
     int resolve_parent(const std::string &path, uint16_t &parent_blk, std::string &name);
     int resolvePath(const std::string &path, dir_entry &out, uint16_t &parent_blk, std::string &leaf_name);
