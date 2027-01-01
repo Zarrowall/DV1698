@@ -6,6 +6,7 @@
 #include <sstream>
 #include <algorithm>
 #include <string>
+#include <stack>
 
 #ifndef __FS_H__
 #define __FS_H__
@@ -46,12 +47,15 @@ private:
     int addEntry(uint16_t dirblk, const dir_entry &entry);
     int findEntry(uint16_t dir_blk, const std::string &name);
     int removeEntry(uint16_t dir_blk, const std::string &name);
+    int readData(std::string &data, dir_entry &sourceFile);
+    int writeData(const std::string &data, const std::string &name, const uint16_t dir);
     int AllocateBlocks();
     int resolve_parent(const std::string &path, uint16_t &parent_blk, std::string &name);
     int resolvePath(const std::string &path, dir_entry &out, uint16_t &parent_blk, std::string &leaf_name);
     std::vector<std::string> split_path(const std::string &path);
     bool dirHasSpace(uint16_t dir_blk);
     int findEntry(uint16_t dir_blk, const std::string &name, dir_entry &out);
+    int addFileEntry(uint16_t dir_blk, const std::string &name, uint32_t size, uint16_t first_blk, uint8_t type, uint8_t rights);
 
 public:
     FS();
