@@ -503,6 +503,122 @@ int FS::mv(std::string sourcepath, std::string destpath)
     return 0;
 }
 
+// Det här är en random clanker lösning för att flytta in i en annan mapp.
+/*
+int FS::mv(std::string sourcepath, std::string destpath)
+{
+    loadFat();
+
+    // 1. Resolve source
+    dir_entry src;
+    uint16_t src_parent;
+    std::string src_name;
+
+    if (resolvePath(sourcepath, src, src_parent, src_name) != 0)
+        return 1;
+
+    if (src.type != TYPE_FILE)
+        return 1;
+
+
+    // 2. Resolve destination
+    uint16_t dest_dir;
+    std::string dest_name;
+
+    dir_entry destination;
+    uint16_t dest_parent;
+    std::string dest_leaf;
+
+    if (resolvePath(destpath, destination,
+                    dest_parent, dest_leaf) == 0)
+    {
+        // Destination already exists
+        if (destination.type != TYPE_DIR)
+            return 1;
+
+        // Move into existing directory
+        dest_dir = destination.first_blk;
+        dest_name = src_name;
+    }
+    else
+    {
+        // Destination does not exist.
+        // Resolve its parent and new filename.
+        if (resolve_parent(destpath, dest_dir, dest_name) != 0)
+            return 1;
+    }
+
+
+    // 3. Validate destination name
+    if (dest_name.empty() || dest_name.size() > 55 ||
+        dest_name == "." || dest_name == "..")
+        return 1;
+
+
+    // 4. Nothing to do if source and destination are identical
+    if (dest_dir == src_parent && dest_name == src_name)
+        return 0;
+
+
+    // 5. Check if destination name is already taken
+    dir_entry tmp;
+
+    if (findEntry(dest_dir, dest_name, tmp) != -1)
+        return 1;
+
+
+    // 6. Same directory = rename only
+    if (dest_dir == src_parent)
+    {
+        uint8_t blk[BLOCK_SIZE];
+
+        if (disk.read(src_parent, blk) != 0)
+            return 1;
+
+        dir_entry *entries =
+            reinterpret_cast<dir_entry *>(blk);
+
+        int index = findEntry(src_parent, src_name, tmp);
+
+        if (index == -1)
+            return 1;
+
+        memset(entries[index].file_name, 0,
+               sizeof(entries[index].file_name));
+
+        strncpy(entries[index].file_name,
+                dest_name.c_str(), 55);
+
+        return disk.write(src_parent, blk);
+    }
+
+
+    // 7. Check if destination has space
+    if (!dirHasSpace(dest_dir))
+        return 1;
+
+
+    // 8. Add entry to destination
+    memset(src.file_name, 0, sizeof(src.file_name));
+
+    strncpy(src.file_name, dest_name.c_str(), 55);
+
+    if (addEntry(dest_dir, src) != 0)
+        return 1;
+
+
+    // 9. Remove entry from source directory
+    if (removeEntry(src_parent, src_name) != 0)
+    {
+        // Rollback destination entry if removal failed
+        removeEntry(dest_dir, dest_name);
+        return 1;
+    }
+
+    return 0;
+}
+*/
+
 // rm <filepath> removes / deletes the file <filepath>
 int FS::rm(std::string filepath)
 {
