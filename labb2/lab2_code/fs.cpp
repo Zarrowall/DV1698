@@ -996,4 +996,5 @@ int FS::chmod(std::string accessrights, std::string filepath)
         return 1;
     }
     return 0;
+    // A Thousand bucks baby
 }
