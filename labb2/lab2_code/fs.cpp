@@ -1,14 +1,9 @@
-#include <iostream>
-#include <cstring>
-#include <vector>
-#include <sstream>
-#include <algorithm>
 #include "fs.h"
 
 FS::FS()
 {
     current_dir = ROOT_BLOCK;
-    std::cout << "FS::FS()... Creating file system\n";
+    loadFat();
 }
 
 FS::~FS()
@@ -180,6 +175,38 @@ bool FS::dirHasSpace(uint16_t dir_blk)
     return false;
 }
 
+uint8_t FS::dirRights(uint16_t dir_block)
+{
+    if (dir_block == ROOT_BLOCK)
+    {
+        return READ | WRITE | EXECUTE;
+        // dir_entry dir;
+        // if (findEntry(ROOT_BLOCK, "..", dir) != -1)
+        //     return dir.access_rights;
+        // return 0;
+    }
+    dir_entry dotdot;
+    if (findEntry(dir_block, "..", dotdot) == -1)
+        return 0;
+
+    uint16_t parent = dotdot.first_blk;
+
+    uint8_t blk[BLOCK_SIZE];
+
+    if (disk.read(parent, blk) != 0)
+        return 0;
+    dir_entry *entries = reinterpret_cast<dir_entry *>(blk);
+    const int N = BLOCK_SIZE / sizeof(dir_entry);
+    for (int i = 0; i < N; i++)
+    {
+        if (entries[i].file_name[0] == '\0')
+            continue;
+        if (entries[i].type == TYPE_DIR && entries[i].first_blk == dir_block)
+            return entries[i].access_rights;
+    }
+    return 0;
+}
+
 int FS::AllocateBlocks()
 {
     for (int i = 2; i < BLOCK_SIZE / 2; i++)
@@ -193,26 +220,37 @@ int FS::AllocateBlocks()
 
     return -1;
 }
+std::string FS::rightsToString(uint8_t r)
+{
+    std::string s;
+    s += (r & READ) ? 'r' : '-';
+    s += (r & WRITE) ? 'w' : '-';
+    s += (r & EXECUTE) ? 'x' : '-';
+
+    return s;
+}
 
 int FS::format()
 {
-    dir_entry dotdot;
-    memset(&dotdot, 0, sizeof(dotdot));
-    strcpy(dotdot.file_name, "..");
-    dotdot.type = TYPE_DIR;
-    dotdot.first_blk = ROOT_BLOCK;
-    dotdot.access_rights = READ | WRITE | EXECUTE;
-    addEntry(ROOT_BLOCK, dotdot);
 
     fat[ROOT_BLOCK] = FAT_EOF;
     fat[FAT_BLOCK] = FAT_EOF;
     for (int i = 2; i < BLOCK_SIZE / 2; i++)
         fat[i] = FAT_FREE;
-    storeFat();
 
     uint8_t blk[BLOCK_SIZE];
     std::memset(blk, 0, BLOCK_SIZE);
     disk.write(ROOT_BLOCK, blk);
+
+    // dir_entry dotdot;
+    // memset(&dotdot, 0, sizeof(dotdot));
+    // strcpy(dotdot.file_name, "..");
+    // dotdot.type = TYPE_DIR;
+    // dotdot.first_blk = ROOT_BLOCK;
+    // dotdot.access_rights = READ | WRITE | EXECUTE;
+    // addEntry(ROOT_BLOCK, dotdot);
+
+    storeFat();
 
     current_dir = ROOT_BLOCK;
 
@@ -339,7 +377,10 @@ int FS::create(std::string filepath)
 int FS::cat(std::string filepath)
 {
     dir_entry src;
-    if (findEntry(current_dir, filepath, src) == -1)
+    uint16_t parent_blk;
+    std::string leaf;
+
+    if (resolvePath(filepath, src, parent_blk, leaf) != 0)
     {
         return 1;
     }
@@ -347,7 +388,7 @@ int FS::cat(std::string filepath)
     {
         return 1;
     }
-    if ((src.access_rights & READ) == 0)
+    if (!(src.access_rights & READ))
     {
         return 1;
     }
@@ -379,15 +420,27 @@ int FS::ls()
     }
     dir_entry *entries = reinterpret_cast<dir_entry *>(blk);
     const int N = BLOCK_SIZE / sizeof(dir_entry);
-    std::cout << "name\ttype\tsize\n";
-    for (int i = 0; i < N; i++)
+    std::cout << "name\ttype\taccessrights\tsize\n";
+    auto printEntries = [&](uint8_t type)
     {
-        if (entries[i].file_name[0] == '\0' || entries[i].file_name[0] == '..')
+        for (int i = 0; i < N; i++)
         {
-            continue;
+            if (entries[i].file_name[0] == '\0' || strcmp(entries[i].file_name, "..") == 0)
+            {
+                continue;
+            }
+
+            if (entries[i].type != type)
+            {
+                continue;
+            }
+
+            std::cout << entries[i].file_name << "\t" << (entries[i].type == TYPE_DIR ? "dir" : "file") << "\t" << rightsToString(entries[i].access_rights) << "\t" << (entries[i].type == TYPE_DIR ? "-" : std::to_string(entries[i].size)) << "\n";
         }
-        std::cout << entries[i].file_name << "\t" << (entries[i].type == TYPE_DIR ? "dir" : "file") << "\t" << (entries[i].type == TYPE_DIR ? "-" : std::to_string(entries[i].size)) << "\n";
-    }
+    };
+
+    printEntries(TYPE_DIR);
+    printEntries(TYPE_FILE);
 
     return 0;
 }
@@ -444,6 +497,8 @@ int FS::cp(std::string sourcepath, std::string destpath) // cp <sourcefilename> 
         // destpath doesnt exist split into parent dir + new name
         if (resolve_parent(destpath, dest_dir, dest_name) != 0)
             return 1;
+        if (!(dirRights(dest_dir) & WRITE))
+            return 1;
         if (dest_name.empty() || dest_name.size() > 55 || dest_name == "." || dest_name == "..")
             return 1;
         dir_entry tmp;
@@ -472,6 +527,7 @@ int FS::cp(std::string sourcepath, std::string destpath) // cp <sourcefilename> 
 
 // mv <sourcepath> <destpath> renames the file <sourcepath> to the name <destpath>,
 // or moves the file <sourcepath> to the directory <destpath> (if dest is a directory)
+/*
 int FS::mv(std::string sourcepath, std::string destpath)
 {
     loadFat();
@@ -501,10 +557,8 @@ int FS::mv(std::string sourcepath, std::string destpath)
 
     std::cout << "FS::mv(" << sourcepath << "," << destpath << ")\n";
     return 0;
-}
+}*/
 
-// Det här är en random clanker lösning för att flytta in i en annan mapp.
-/*
 int FS::mv(std::string sourcepath, std::string destpath)
 {
     loadFat();
@@ -520,6 +574,8 @@ int FS::mv(std::string sourcepath, std::string destpath)
     if (src.type != TYPE_FILE)
         return 1;
 
+    if (!(dirRights(src_parent) & WRITE))
+        return 1;
 
     // 2. Resolve destination
     uint16_t dest_dir;
@@ -529,11 +585,12 @@ int FS::mv(std::string sourcepath, std::string destpath)
     uint16_t dest_parent;
     std::string dest_leaf;
 
-    if (resolvePath(destpath, destination,
-                    dest_parent, dest_leaf) == 0)
+    if (resolvePath(destpath, destination, dest_parent, dest_leaf) == 0)
     {
         // Destination already exists
         if (destination.type != TYPE_DIR)
+            return 1;
+        if (!(destination.access_rights & WRITE))
             return 1;
 
         // Move into existing directory
@@ -546,26 +603,24 @@ int FS::mv(std::string sourcepath, std::string destpath)
         // Resolve its parent and new filename.
         if (resolve_parent(destpath, dest_dir, dest_name) != 0)
             return 1;
+        if (!(dirRights(dest_dir) & WRITE))
+            return 1;
     }
-
 
     // 3. Validate destination name
     if (dest_name.empty() || dest_name.size() > 55 ||
         dest_name == "." || dest_name == "..")
         return 1;
 
-
     // 4. Nothing to do if source and destination are identical
     if (dest_dir == src_parent && dest_name == src_name)
         return 0;
-
 
     // 5. Check if destination name is already taken
     dir_entry tmp;
 
     if (findEntry(dest_dir, dest_name, tmp) != -1)
         return 1;
-
 
     // 6. Same directory = rename only
     if (dest_dir == src_parent)
@@ -592,11 +647,9 @@ int FS::mv(std::string sourcepath, std::string destpath)
         return disk.write(src_parent, blk);
     }
 
-
     // 7. Check if destination has space
     if (!dirHasSpace(dest_dir))
         return 1;
-
 
     // 8. Add entry to destination
     memset(src.file_name, 0, sizeof(src.file_name));
@@ -606,10 +659,10 @@ int FS::mv(std::string sourcepath, std::string destpath)
     if (addEntry(dest_dir, src) != 0)
         return 1;
 
-
     // 9. Remove entry from source directory
     if (removeEntry(src_parent, src_name) != 0)
     {
+
         // Rollback destination entry if removal failed
         removeEntry(dest_dir, dest_name);
         return 1;
@@ -617,41 +670,73 @@ int FS::mv(std::string sourcepath, std::string destpath)
 
     return 0;
 }
-*/
 
 // rm <filepath> removes / deletes the file <filepath>
 int FS::rm(std::string filepath)
 {
     loadFat();
     dir_entry src;
-    int src_index = findEntry(current_dir, filepath, src);
+    uint16_t parent_blk;
+    std::string leaf;
+    if (resolvePath(filepath, src, parent_blk, leaf) != 0)
+    {
+        return 1;
+    }
+    if (leaf == ".." || leaf == ".")
+        return 1;
+    if (!(dirRights(parent_blk) & WRITE))
+        return 1;
 
-    if (src_index == -1)
-        return 1; // source not found
     if (src.type == TYPE_DIR)
-        return 1; // cannot remove dir
+    {
+        uint8_t dir_blk[BLOCK_SIZE];
+        if (disk.read(src.first_blk, dir_blk) != 0)
+            return 1;
+        dir_entry *subEntries = reinterpret_cast<dir_entry *>(dir_blk);
+        for (int i = 0; i < BLOCK_SIZE / sizeof(dir_entry); i++)
+        {
+            if (subEntries[i].file_name[0] == '\0')
+                continue;
+
+            if (strcmp(subEntries[i].file_name, ".") == 0 || strcmp(subEntries[i].file_name, "..") == 0)
+                continue;
+
+            return 1;
+        }
+    }
+
     freeChain(src.first_blk);
-    return removeEntry(current_dir, filepath);
+    storeFat();
+    return removeEntry(parent_blk, leaf);
 }
 
 // append <filepath1> <filepath2> appends the contents of file <filepath1> to
 // the end of file <filepath2>. The file <filepath1> is unchanged.
 int FS::append(std::string filepath1, std::string filepath2)
 {
-    loadFat();
+
     dir_entry f1;
     dir_entry f2;
-    int filepath1_index = findEntry(current_dir, filepath1, f1);
-    int filepath2_index = findEntry(current_dir, filepath2, f2);
 
-    if (filepath1_index == -1 || filepath2_index == -1)
-        return 1; // F1 or F2 doesn't exist
+    uint16_t p1;
+    uint16_t p2;
+
+    std::string n1;
+    std::string n2;
+
+    if (resolvePath(filepath1, f1, p1, n1) != 0)
+        return 1;
+    if (resolvePath(filepath2, f2, p2, n2) != 0)
+        return 1;
+
     if (f1.type == TYPE_DIR || f2.type == TYPE_DIR)
         return 1; // F1 or F2 is a directory
     if (!(f1.access_rights & READ) || !(f2.access_rights & WRITE))
         return 1; // F1 has no read perm, or f2 has no write perm
     if (f1.size == 0)
         return 0; // F1 is empty, nothing to append
+    if (p1 == p2 && n1 == n2)
+        return 1;
 
     std::string data;
     if (readData(data, f1) == -1)
@@ -710,17 +795,18 @@ int FS::append(std::string filepath1, std::string filepath2)
             fat[last] = newBlock;
             last = newBlock;
             f2_tail = 0;
-            space = BLOCK_SIZE;
         }
     }
-    f2.size += data.size(); // Update f2's size
-    uint8_t dir_blk[BLOCK_SIZE];
-    if (disk.read(current_dir, dir_blk) == -1) // Read dir block
-        return 1;
 
+    uint8_t dir_blk[BLOCK_SIZE];
+    if (disk.read(p2, dir_blk) == -1) // Read dir block
+        return 1;
+    int idx2 = findEntry(p2, n2, f2);
+    if (idx2 == -1)
+        return 1;
     dir_entry *entries = reinterpret_cast<dir_entry *>(dir_blk);
-    entries[filepath2_index] = f2; // Update f2 entry
-    if (disk.write(current_dir, dir_blk) == -1)
+    entries[idx2].size = f2.size + data.size(); // Update f2 entry
+    if (disk.write(p2, dir_blk) == -1)
         return 1;
 
     storeFat();
@@ -751,6 +837,8 @@ int FS::mkdir(std::string dirpath)
     if (findEntry(parent_dir, dir_name, tmp) != -1)
         return 1;
     if (!dirHasSpace(parent_dir))
+        return 1;
+    if (!(dirRights(parent_dir) & WRITE))
         return 1;
 
     int newBlk = AllocateBlocks();
@@ -794,6 +882,8 @@ int FS::cd(std::string dirpath)
         return 1;
     if (entry.type != TYPE_DIR)
         return 1;
+    if (!(entry.access_rights & EXECUTE))
+        return 1;
 
     current_dir = entry.first_blk;
 
@@ -829,8 +919,7 @@ int FS::pwd()
         dir_entry *parentEntries = reinterpret_cast<dir_entry *>(blk);
         bool found = false;
 
-        // POSSIBLE SEGMENTATION FAULT, PERHAPS NOT BEST IDEA?
-        for (int i = 0; i < 64; ++i)
+        for (int i = 0; i < BLOCK_SIZE / sizeof(dir_entry); ++i)
         {
             if (parentEntries[i].type == TYPE_DIR && parentEntries[i].first_blk == cur)
             {
@@ -858,6 +947,53 @@ int FS::pwd()
 // file <filepath> to <accessrights>.
 int FS::chmod(std::string accessrights, std::string filepath)
 {
-    std::cout << "FS::chmod(" << accessrights << "," << filepath << ")\n";
+    uint8_t r = 0;
+
+    if (accessrights.size() == 1 && accessrights[0] >= '0' && accessrights[0] <= '7')
+    {
+        r = accessrights[0] - '0';
+    }
+    else if (accessrights.size() == 3)
+    {
+        for (char c : accessrights)
+            if (c != 'r' && c != 'w' && c != 'x' && c != '-')
+                return 1;
+        if (accessrights[0] == 'r')
+            r |= READ;
+        if (accessrights[1] == 'w')
+            r |= WRITE;
+        if (accessrights[2] == 'x')
+            r |= EXECUTE;
+    }
+    else
+    {
+        return 1;
+    }
+
+    dir_entry entry;
+    uint16_t parent;
+    std::string name;
+
+    if (resolvePath(filepath, entry, parent, name) != 0)
+    {
+        return 1;
+    }
+
+    uint8_t blk[BLOCK_SIZE];
+    if (disk.read(parent, blk) != 0)
+    {
+        return 1;
+    }
+
+    dir_entry *entries = reinterpret_cast<dir_entry *>(blk);
+    dir_entry tmp;
+    int blkIndex = findEntry(parent, name, tmp);
+    if (blkIndex == -1)
+        return 1;
+    entries[blkIndex].access_rights = r;
+    if (disk.write(parent, blk) != 0)
+    {
+        return 1;
+    }
     return 0;
 }

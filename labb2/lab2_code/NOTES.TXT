@@ -146,3 +146,73 @@ cd med lång sökväg (cd dir1/dir2): här är alla komponenter kataloger, så g
 pwd går åt andra hållet: följ .. uppåt och slå upp namnet i förälderns block, som vi gick igenom tidigare.
 
 Det här är därför det lönar sig att alla funktioner tar ett blocknummer: sökvägsupplösningen ger dig rätt blocknummer, och resten av koden är oförändrad.
+
+
+
+
+Bug 1 (Still Critical) — uint16_t nextBlock + != -1 Never Terminates
+cpp
+
+uint16_t nextBlock = static_cast<int16_t>(tmp_entry.first_blk);
+...
+while (nextBlock != -1 && remaining > 0)
+
+The static_cast<int16_t> is pointless — tmp_entry.first_blk is already uint16_t, and you assign the result back to a uint16_t. The cast happens and then is immediately undone. nextBlock is still uint16_t.
+
+nextBlock != -1: uint16_t promotes to int (0..65535), compared to -1. Always true. So the loop only exits via remaining > 0 becoming false.
+
+Why does that matter? Trace a 10-byte file:
+
+    remaining = 10, nextBlock = 4 (say).
+
+    Iteration 1: reads block 4, writes min(10, 4096) = 10 bytes, remaining = 0, nextBlock = fat[4] = -1 → stored as 0xFFFF = 65535.
+
+    Loop condition: 65535 != -1 → true, but remaining > 0 → false → loop exits.
+
+So for a well-formed file it exits correctly because remaining hits 0 exactly when the data ends. But:
+
+    A 0-byte file: remaining = 0 → loop body never runs → prints nothing → correct. ✅
+
+    A file whose chain is shorter than size claims (corruption, or a bug in create): remaining > 0, nextBlock becomes 65535, disk.read(65535, blk) returns -1 without touching blk, you write the previous block's contents again, remaining -= 4096 (or whatever), nextBlock = fat[65535] → out-of-bounds read on fat[2048]. Undefined behavior.
+
+    A file whose size is a multiple of 4096: last iteration has remaining = 4096, writes 4096, remaining = 0, exits. ✅ (works by luck)
+
+The remaining > 0 guard saves you on the happy path, but the != -1 check is dead code and the out-of-bounds fat[65535] is a latent crash. Fix: make nextBlock an int16_t (matches fat[] element type):
+
+
+
+
+
+
+
+
+Then Task 4
+
+    append → resolvePath instead of findEntry(current_dir, …).
+
+    Test paths: cat /a/f1, cat ../f1, rm /a/f1, append f1 /a/f2, mv f1 sub/f2, mv /a/f1 /b/f2, cd /a/b, cd ../x.
+
+
+Task 5 — what's left
+    Item	Status
+
+    cp needs READ on source + WRITE on dest dir	⚠️ source checked; dest-dir WRITE only in existing-dir branch, not new-name branch
+
+
+#	Task	Where	Fix	Status
+1	findEntry(parent, name) missing out arg — won't compile	chmod	Add dir_entry tmp; + third arg	☐
+2	entries[blkIndex] without blkIndex == -1 check	chmod	Add if (blkIndex == -1) return 1;	☐
+3	Debug std::cout in chmod	chmod end	Delete the line	☐
+4	if (!(parent_dir & WRITE)) tests block number vs bitmask — always fails	mkdir	Delete, or replace with real parent-dir rights lookup	☐
+
+5	if (!(src.access_rights & WRITE)) checks target rights, not parent dir	rm	Delete, or change to parent-dir rights	☐
+
+
+
+6	storeFat() missing at end (harmless, FAT unchanged)	chmod	Optional — add before return 0	☐
+7	ls column order/separators — verify vs test script	ls	Match test_script5 expected output	☐
+8	ls hides .. via strcmp — verify expected	ls	Keep or remove skip per test	☐
+
+9	Parent-dir write check in cp/mv/mkdir/rm new-name branch	multiple	Only if test_script5 tests read-only dir	☐
+10	Run make test5 && ./test5	—	Compile + run	☐
+11	Fix whatever test5 reports	—	React to failures	☐

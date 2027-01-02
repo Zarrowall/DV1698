@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <string>
 #include <stack>
+#include <cstring>
 
 #ifndef __FS_H__
 #define __FS_H__
@@ -56,6 +57,8 @@ private:
     bool dirHasSpace(uint16_t dir_blk);
     int findEntry(uint16_t dir_blk, const std::string &name, dir_entry &out);
     int addFileEntry(uint16_t dir_blk, const std::string &name, uint32_t size, uint16_t first_blk, uint8_t type, uint8_t rights);
+    std::string rightsToString(uint8_t r);
+    uint8_t dirRights(uint16_t dir_block);
 
 public:
     FS();

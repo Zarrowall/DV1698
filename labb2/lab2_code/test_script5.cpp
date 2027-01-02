@@ -10,7 +10,7 @@
 #include "test_script.h"
 #include "fs.h"
 
-#define PRINTDIV std::cout <<  "================================================================================" << std::endl
+#define PRINTDIV std::cout << "================================================================================" << std::endl
 #define PRINTDIV2 std::cout << "----------------------------------------" << std::endl
 
 std::string commands_str[] = {
@@ -18,8 +18,7 @@ std::string commands_str[] = {
     "cp", "mv", "rm", "append",
     "mkdir", "cd", "pwd",
     "chmod",
-    "help", "quit"
-};
+    "help", "quit"};
 
 Shell::Shell()
 {
@@ -31,8 +30,7 @@ Shell::~Shell()
     std::cout << "Exiting shell...\n";
 }
 
-void
-Shell::run()
+void Shell::run()
 {
     std::string cmd, arg1, arg2;
     int ret_val = 0;
@@ -54,12 +52,12 @@ Shell::run()
     std::cout << "Use \"/\" as test dir..." << std::endl;
     filesystem.format();
     fw = open("input1.txt", O_RDONLY);
-    dup2(fw,0);
+    dup2(fw, 0);
     arg1 = "f1";
     filesystem.create(arg1);
     close(fw);
     fw = open("input2.txt", O_RDONLY);
-    dup2(fw,0);
+    dup2(fw, 0);
     arg1 = "f2";
     filesystem.create(arg1);
     close(fw);
@@ -88,14 +86,14 @@ Shell::run()
     if (ret_val)
         std::cout << "Error: chmod(" << arg1 << "," << arg2 << ") failed, error code " << ret_val << std::endl;
     std::cout << "Expected output:" << std::endl;
-    std::cout << "/" << std::endl;
+    std::cout << "/" << std::endl; // <--------- PWD Not Called so missing /
     std::cout << "name\t type\t accessrights\t size" << std::endl;
     std::cout << "f1\t file\t -w-\t 16" << std::endl;
     std::cout << "f2\t file\t r-\t 23" << std::endl;
     std::cout << "Actual output:" << std::endl;
     filesystem.ls();
 
-    std::cout << "cat(f1)..." << std::endl;
+    std::cout << "cat(f1)..." << std::endl; // <--------- Please be consistent with Error Handling cause we use Return Values for it which makes This and
     std::cout << "Expected output:" << std::endl;
     std::cout << "... some kind of error message" << std::endl;
     std::cout << "Actual output:" << std::endl;
@@ -105,7 +103,7 @@ Shell::run()
     std::cout << "append(f1,f2)..." << std::endl;
     std::cout << "Expected output:" << std::endl;
     std::cout << "... some kind of error message" << std::endl;
-    std::cout << "Actual output:" << std::endl;
+    std::cout << "Actual output:" << std::endl; // <-------- And this fail because Tests are Wrong
     arg1 = "f1";
     arg2 = "f2";
     filesystem.append(arg1, arg2);
